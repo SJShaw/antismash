@@ -1,0 +1,70 @@
+# License: GNU Affero General Public License v3 or later
+# A copy of GNU AGPL v3 should have been included in this software package in LICENSE.txt.
+
+""" Precursor peptide prediction for all supported RiPP types """
+
+from antismash.common import comparippson
+from antismash.config import ConfigType
+from antismash.config.args import ModuleArgs
+
+from .types import ALL_RIPPS, _prefixed
+
+NAME = "ripps"
+SHORT_DESCRIPTION = "RiPP precursor peptide prediction"
+
+
+def get_arguments() -> ModuleArgs:
+    """ Build the args for the RiPPs module """
+    args = ModuleArgs("Advanced options", "ripps", enabled_by_default=False)
+    args.add_analysis_toggle(
+        "ripps",
+        dest="ripps",
+        action="store_true",
+        default=False,
+        help="Enable RiPP precursor peptide prediction",
+    )
+    return args
+
+
+def check_options(_options: ConfigType) -> list[str]:
+    """ The RiPPs module currently has no options """
+    return []
+
+
+def prepare_data(logging_only: bool = False) -> list[str]:
+    """ Ensures packaged data is fully prepared
+
+        Arguments:
+            logging_only: If True, only log the preparation steps, don't actually prepare the data.
+
+        Returns:
+            A list of warnings encountered during preparation.
+    """
+    warnings = comparippson.prepare_data(logging_only=logging_only)
+    for ripp_type in ALL_RIPPS.values():
+        warnings.extend(ripp_type.prepare_data(logging_only=logging_only))
+    return warnings
+
+
+def check_prereqs(options: ConfigType) -> list[str]:
+    """ Checks the prereqs for the RiPPs module.
+    """
+    failure_messages = []
+
+    binaries = ('hmmpfam2', "hmmsearch")
+    for binary_name in binaries:
+        if binary_name not in options.executables:
+            failure_messages.append(f"Failed to locate executable for {binary_name!r}")
+
+    for name, ripp_type in ALL_RIPPS.items():
+        failure_messages.extend(_prefixed(name, ripp_type.validate()))
+
+    failure_messages.extend(prepare_data(logging_only=True))
+    failure_messages.extend(comparippson.check_prereqs(options))
+
+    return failure_messages
+
+
+def is_enabled(options: ConfigType) -> bool:
+    """ Returns True if the RiPPs module is enabled """
+    return options.ripps
