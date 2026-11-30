@@ -16,6 +16,7 @@ from antismash.modules.ripps.types import _base as base
 def test_get_data_path():
     assert base.get_data_path("foo") == Path(__file__).parent.parent / "data" / "foo"
 
+
 @pytest.mark.parametrize(
     "profile_content,expected_engine",
     [
@@ -167,8 +168,7 @@ class TestIsValidCandidate:
         result = self.make_constraints().is_valid_candidate(
             self.make_cds("query", 50), [anchor], self.distances({"anchor": 10}))
         assert not result
-        assert result.anchor is None
-        assert result.anchor_distance is None
+        assert result.anchor_info is None
 
     def test_no_anchor_domains(self):
         constraints = self.make_constraints(anchor_domains=frozenset())
@@ -177,8 +177,7 @@ class TestIsValidCandidate:
             result = constraints.is_valid_candidate(
                 self.make_cds("query"), anchors, self.distances({"anchor": 10_000}))
             assert result
-            assert result.anchor is None
-            assert result.anchor_distance is None
+            assert result.anchor_info is None
 
     def test_anchors_required(self):
         result = self.make_constraints().is_valid_candidate(
@@ -190,8 +189,8 @@ class TestIsValidCandidate:
         result = self.make_constraints().is_valid_candidate(
             self.make_cds("query"), anchors, self.distances({"far": 90, "close": 5, "middle": 50}))
         assert result
-        assert result.anchor is anchors[1]
-        assert result.anchor_distance == 5
+        assert result.anchor_info.feature is anchors[1]
+        assert result.anchor_info.distance == 5
 
     @pytest.mark.parametrize("distance, valid", [(0, True), (100, True), (101, False)])
     def test_max_distance(self, distance, valid):
@@ -205,7 +204,7 @@ class TestIsValidCandidate:
         constraints = self.make_constraints()
         result = constraints.is_valid_candidate(
             self.make_cds("query"), anchors, self.distances({"close": 100, "far": 5000}))
-        assert result.anchor is anchors[0]
+        assert result.anchor_info.feature is anchors[0]
 
         result = constraints.is_valid_candidate(
             self.make_cds("query"), anchors, self.distances({"close": 101, "far": 5000}))
@@ -221,10 +220,10 @@ class TestFindClosestAnchor:
         query = DummyCDS(locus_tag="query")
         anchors = [DummyCDS(locus_tag=name) for name in ["a", "b", "c"]]
         table = {"a": 30, "b": 10, "c": 20}
-        anchor, distance = base.find_closest_anchor(
+        closest = base.find_closest_anchor(
             query, anchors, lambda cds, other: table[other.get_name()])
-        assert anchor is anchors[1]
-        assert distance == 10
+        assert closest.feature is anchors[1]
+        assert closest.distance == 10
 
 
 class TestValidateRequirements:

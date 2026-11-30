@@ -10,7 +10,11 @@ import pytest
 
 from antismash.common import all_orfs
 from antismash.modules.ripps.candidates import Candidate, gather_candidates
-from antismash.modules.ripps.types import CandidateConstraints, DomainDistance
+from antismash.modules.ripps.types import (
+    AnchorInfo,
+    CandidateConstraints,
+    DomainDistance,
+)
 
 from .helpers import ANCHOR_DOMAIN, RecordBuilder, make_cds
 
@@ -73,8 +77,8 @@ class TestAnnotated:
         assert not candidate.new_orf
         assert candidate.record is record
         assert candidate.protoclusters == record.get_protoclusters()
-        assert candidate.anchor.get_name() == "anchor"
-        assert candidate.anchor_distance == 400 - ANCHOR_END
+        assert candidate.anchor.feature.get_name() == "anchor"
+        assert candidate.anchor.distance == 400 - ANCHOR_END
 
     @pytest.mark.parametrize("length, found", [(19, False), (20, True), (50, True), (51, False)])
     def test_length_limits(self, builder, length, found):
@@ -94,15 +98,15 @@ class TestAnnotated:
         builder.add_anchor(prec.location.end + 500)
         candidates = gather(builder.build())
         assert [candidate.cds for candidate in candidates] == [prec]
-        assert candidates[0].anchor_distance == 500
+        assert candidates[0].anchor.distance == 500
         assert not gather(builder.build(), max_distance_to_anchor=499)
 
     def test_closest_anchor(self, builder):
         second = builder.add_anchor(2000, name="second")
         prec = builder.add_cds(1500, PEPTIDE, "prec")
         candidate = gather(builder.build())[0]
-        assert candidate.anchor is second
-        assert candidate.anchor_distance == 2000 - prec.location.end
+        assert candidate.anchor.feature is second
+        assert candidate.anchor.distance == 2000 - prec.location.end
 
     def test_any_anchor_domain(self):
         builder = RecordBuilder()
@@ -150,7 +154,6 @@ class TestNoAnchorDomains:
         assert sorted(candidate.new_orf for candidate in candidates) == [False, True]
         for candidate in candidates:
             assert candidate.anchor is None
-            assert candidate.anchor_distance is None
             assert candidate.context.anchor_distance is None
             assert candidate.context.same_strand_as_anchor is None
 
@@ -179,8 +182,8 @@ class TestNewORFs:
         candidate = candidates[0]
         assert candidate.new_orf
         assert candidate.cds is orf
-        assert candidate.anchor.get_name() == "anchor"
-        assert candidate.anchor_distance == 400 - ANCHOR_END
+        assert candidate.anchor.feature.get_name() == "anchor"
+        assert candidate.anchor.distance == 400 - ANCHOR_END
         # and that it's not added to the record
         assert candidate.cds.get_name() not in {cds.get_name() for cds in record.get_cds_features()}
 
@@ -262,8 +265,8 @@ class TestOverlappingProtoclusters:
         candidate = candidates[0]
         assert candidate.new_orf is not annotated
         assert candidate.protoclusters == record.get_protoclusters()
-        assert candidate.anchor is second
-        assert candidate.anchor_distance == 1600 - prec.location.end
+        assert candidate.anchor.feature is second
+        assert candidate.anchor.distance == 1600 - prec.location.end
 
 
 class TestTarget:
@@ -335,19 +338,6 @@ class TestCandidate:
         builder.add_cds(400, PEPTIDE, "prec")
         return gather(builder.build())[0]
 
-    def test_anchor_and_distance_together(self, candidate):
-        with pytest.raises(ValueError, match="together"):
-            Candidate(candidate.cds, candidate.protoclusters, candidate.record,
-                      anchor=candidate.anchor)
-        with pytest.raises(ValueError, match="together"):
-            Candidate(candidate.cds, candidate.protoclusters, candidate.record,
-                      anchor_distance=5)
-
-    def test_negative_distance(self, candidate):
-        with pytest.raises(ValueError, match="non-negative"):
-            Candidate(candidate.cds, candidate.protoclusters, candidate.record,
-                      anchor=candidate.anchor, anchor_distance=-1)
-
     def test_merge_with_nothing(self, candidate):
         assert candidate.merge(None) is candidate
 
@@ -386,9 +376,13 @@ class TestMerge:
     @staticmethod
     def make(parts, proto_index: int, anchor: str | None = None, distance: int | None = None,
              **kwargs) -> Candidate:
+        info = None
+        if anchor or distance:
+            assert distance is not None and anchor
+            info = AnchorInfo(parts[anchor], distance)
         return Candidate(
             parts["cds"], (parts["protoclusters"][proto_index],), parts["record"],
-            anchor=parts[anchor] if anchor else None, anchor_distance=distance, **kwargs,
+            anchor=info, **kwargs,
         )
 
     def test_protoclusters_combined(self, parts):
@@ -413,7 +407,6 @@ class TestMerge:
     def test_neither_anchored(self, parts):
         merged = self.make(parts, 0).merge(self.make(parts, 1))
         assert merged.anchor is None
-        assert merged.anchor_distance is None
 
     @pytest.mark.parametrize("anchored_first", [True, False])
     def test_one_anchored(self, parts, anchored_first):
@@ -423,8 +416,8 @@ class TestMerge:
             merged = anchored.merge(unanchored)
         else:
             merged = unanchored.merge(anchored)
-        assert merged.anchor is parts["first_anchor"]
-        assert merged.anchor_distance == 700
+        assert merged.anchor.feature is parts["first_anchor"]
+        assert merged.anchor.distance == 700
         assert merged.protoclusters == parts["protoclusters"]
 
     @pytest.mark.parametrize("closer_first", [True, False])
@@ -435,20 +428,20 @@ class TestMerge:
             merged = closer.merge(further)
         else:
             merged = further.merge(closer)
-        assert merged.anchor is parts["second_anchor"]
-        assert merged.anchor_distance == 50
+        assert merged.anchor.feature is parts["second_anchor"]
+        assert merged.anchor.distance == 50
 
     def test_equal_distances(self, parts):
         first = self.make(parts, 0, "first_anchor", 100)
         second = self.make(parts, 1, "second_anchor", 100)
         for merged in [first.merge(second), second.merge(first)]:
-            assert merged.anchor in (parts["first_anchor"], parts["second_anchor"])
-            assert merged.anchor_distance == 100
+            assert merged.anchor.feature in (parts["first_anchor"], parts["second_anchor"])
+            assert merged.anchor.distance == 100
 
     def test_inputs_unchanged(self, parts):
         first = self.make(parts, 0, "first_anchor", 700)
         second = self.make(parts, 1, "second_anchor", 50)
         first.merge(second)
         assert first.protoclusters == parts["protoclusters"][:1]
-        assert first.anchor is parts["first_anchor"]
-        assert first.anchor_distance == 700
+        assert first.anchor.feature is parts["first_anchor"]
+        assert first.anchor.distance == 700

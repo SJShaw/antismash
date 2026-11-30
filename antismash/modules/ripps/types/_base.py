@@ -43,6 +43,10 @@ class AnchorInfo:
     feature: CDSFeature
     distance: int
 
+    def __post_init__(self) -> None:
+        if self.distance < 0:
+            raise ValueError("anchor distance cannot be negative")
+
     def __lt__(self, other: Any) -> bool:
         if other is None:
             return True
