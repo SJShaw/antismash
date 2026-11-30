@@ -85,8 +85,8 @@ class Candidate:
         protoclusters = tuple(merged_protos)
 
         keep = self.anchor
-        if self.anchor is not None or other.anchor is not None:
-            keep = min([self.anchor, other.anchor], default=keep)
+        if other.anchor and other.anchor < self.anchor:
+            keep = other.anchor
 
         return self.__class__(
             cds=self.cds,
