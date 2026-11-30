@@ -214,7 +214,7 @@ class TestIsValidCandidate:
 class TestFindClosestAnchor:
     def test_empty(self):
         with pytest.raises(ValueError):
-            base.find_closest_anchor(DummyCDS(), [], lambda a, b: 0)
+            base.find_closest_anchor(DummyCDS(), [], lambda *_: 0)
 
     def test_closest(self):
         query = DummyCDS(locus_tag="query")

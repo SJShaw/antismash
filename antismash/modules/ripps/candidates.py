@@ -48,8 +48,8 @@ class Candidate:
 
         # if a Candidate has more than one protocluster, just iterating over protoclusters
         # would count the CDS twice, deduplicate.
-        cdses = {cds.get_name(): cds for proto in self.protoclusters for cds in proto.cds_children}
-        for cds in cdses.values():
+        cdses = {cds for proto in self.protoclusters for cds in proto.cds_children}
+        for cds in cdses:
             if not cds.sec_met or not cds.sec_met.unique_domain_ids:
                 continue
             distance = self._calculate_distance(cds)
@@ -133,11 +133,11 @@ def gather_candidates(
                 new_orfs[trimmed.get_name()] = trimmed
 
         for cds in itertools.chain(protocluster.cds_children, new_orfs.values()):
-            if cds.get_name() in anchors:
+            if cds in anchors:
                 continue
 
             validation = constraints.is_valid_candidate(
-                cds, anchors.values(), record.get_distance_between_features)
+                cds, anchors, record.get_distance_between_features)
 
             if not validation:
                 continue
@@ -154,7 +154,7 @@ def gather_candidates(
 def find_anchors(
     area: Sequence[CDSFeature],
     domains: frozenset[str],
-) -> dict[str, CDSFeature]:
+) -> set[CDSFeature]:
     """ Find all CDS features containing the given domains.
 
         Arguments:
@@ -163,5 +163,5 @@ def find_anchors(
         Returns:
             CDS features that contain any of the given domains.
     """
-    return {cds.get_name(): cds for cds in area
+    return {cds for cds in area
         if cds.sec_met and domains.intersection(cds.sec_met.unique_domain_ids)}
