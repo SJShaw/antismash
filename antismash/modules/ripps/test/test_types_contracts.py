@@ -72,6 +72,10 @@ def test_type_is_valid(ripp_type):
     assert ripp_type.validate() == []
 
 
+def test_ripps_exist():
+    assert ALL_RIPPS
+
+
 @pytest.mark.parametrize("ripp_type", ALL_RIPPS.values(), ids=list(ALL_RIPPS))
 def test_products_are_ripp_rules(ripp_type):
     unknown = ripp_type.products - get_ripp_rule_names()
